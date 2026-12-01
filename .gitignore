@@ -1,0 +1,19 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Node
+node_modules/
+dist/
+
+# Vercel and editors
+.vercel/
+.vscode/
+.DS_Store
