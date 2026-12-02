@@ -16,12 +16,17 @@ CONSUME_SQL = text("""
     WHERE rate_counters.count < :limit
     RETURNING count
 """)
-
 USAGE_SQL = text("""
     SELECT bucket, count FROM rate_counters
-    WHERE (bucket LIKE 'llm:%:minute' AND window_start = date_trunc('minute', now()))
-       OR (bucket LIKE 'llm:%:day' AND window_start = date_trunc('day', now()))
-""")
+    WHERE (bucket LIKE :minute_pattern
+           AND window_start = date_trunc('minute', now()))
+       OR (bucket LIKE :day_pattern
+           AND window_start = date_trunc('day', now()))
+""").bindparams(
+    minute_pattern="llm:%:minute",
+    day_pattern="llm:%:day",
+)
+
 
 SECONDS_TO_NEXT_MINUTE_SQL = text("SELECT 60 - EXTRACT(SECOND FROM now())::int")
 
