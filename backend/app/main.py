@@ -27,8 +27,8 @@ logger = logging.getLogger(__name__)
 
 
 # Import routers after loading environment variables
-from app.routers import health
-
+from app.routers import health, ingest
+from app.core.errors import register_error_handlers
 
 
 
@@ -54,12 +54,20 @@ def create_app() -> FastAPI:
         redoc_url=f"{API_PREFIX}/redoc",
         openapi_url=f"{API_PREFIX}/openapi.json",
     )
+    #Register centralised exception handlers
+    register_error_handlers(application)
 
     # Register application routers
     application.include_router(
         health.router,
         prefix=API_PREFIX,
     )
+
+    application.include_router(
+        ingest.router,
+        prefix=API_PREFIX,
+    )
+
    
     logger.info("Lead Triage API application initialised")
 
