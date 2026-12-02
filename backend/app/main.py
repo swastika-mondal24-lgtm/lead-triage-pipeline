@@ -1,10 +1,13 @@
 
 import logging
+import json
 import os
 from pathlib import Path
+import time
+
 
 from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 
 
 
@@ -24,9 +27,11 @@ logging.basicConfig(
 )
 
 logger = logging.getLogger(__name__)
+access_log = logging.getLogger("access")
 
 
 # Import routers after loading environment variables
+from app.core.context import new_request_id, request_id_var
 from app.routers import health, ingest
 from app.core.errors import register_error_handlers
 
@@ -56,6 +61,33 @@ def create_app() -> FastAPI:
     )
     #Register centralised exception handlers
     register_error_handlers(application)
+
+    @application.middleware("http")
+    async def request_context(request: Request, call_next):
+        """Give every request an ID and write a JSON log."""
+
+        request_id = new_request_id()
+        token = request_id_var.set(request_id)
+        started = time.perf_counter()
+
+        try:
+            response = await call_next(request)
+        finally:
+            request_id_var.reset(token)
+
+        response.headers["X-Request-ID"] = request_id
+
+        access_log.info(json.dumps({
+            "request_id": request_id,
+            "method": request.method,
+            "path": request.url.path,
+            "status": response.status_code,
+            "duration_ms": round(
+                (time.perf_counter() - started) * 1000
+            ),
+        }))
+
+        return response
 
     # Register application routers
     application.include_router(

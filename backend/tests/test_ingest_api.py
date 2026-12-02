@@ -31,8 +31,20 @@ def test_valid_lead_reaches_pipeline(monkeypatch):
         return {"lead_id": "abc", "status": "NEEDS_REVIEW"}, 201
 
     monkeypatch.setattr(ingest_module, "process_lead", fake_process)
+    monkeypatch.setattr(ingest_module.rate_limit, "allow_ip", lambda ip: True)
     response = client.post("/api/ingest", json={"source": "Email", "raw_text": "Need a quote please"})
     assert response.status_code == 201
     assert seen == {"lead": {"source": "email", "raw_text": "Need a quote please", "external_id": None},
                     "channel": "api"}
+    
+def test_every_response_carries_a_request_id():
+    response = client.post("/api/ingest", json={})
+    assert len(response.headers["X-Request-ID"]) == 12
+
+
+def test_ip_over_the_hourly_cap_gets_429(monkeypatch):
+    monkeypatch.setattr(ingest_module.rate_limit, "allow_ip", lambda ip: False)
+    response = client.post("/api/ingest", json={"raw_text": "Need a quote please"})
+    assert response.status_code == 429
+    assert response.json()["error"]["code"] == "rate_limited"
     
