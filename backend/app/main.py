@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 
 # Import routers after loading environment variables
-from app.routers import health, spike
+from app.routers import health
 
 
 
@@ -60,11 +60,7 @@ def create_app() -> FastAPI:
         health.router,
         prefix=API_PREFIX,
     )
-    application.include_router(
-        spike.router,
-        prefix=API_PREFIX,
-    )
-
+   
     logger.info("Lead Triage API application initialised")
 
     return application
