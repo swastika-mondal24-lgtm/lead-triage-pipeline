@@ -32,7 +32,7 @@ access_log = logging.getLogger("access")
 
 # Import routers after loading environment variables
 from app.core.context import new_request_id, request_id_var
-from app.routers import health, ingest, leads, settings
+from app.routers import batches, health, ingest, leads, settings
 from app.core.errors import register_error_handlers
 
 
@@ -88,15 +88,12 @@ def create_app() -> FastAPI:
         }))
 
         return response
-
-
-
     # Register application routers
-    for module in (health, ingest, leads, settings):
+    for module in (health, ingest, leads, batches, settings):
         application.include_router(
             module.router,
             prefix=API_PREFIX,
-        )
+    )
 
    
     logger.info("Lead Triage API application initialised")
