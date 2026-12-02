@@ -1,22 +1,30 @@
-from typing import Literal
+import logging
 
-from fastapi import APIRouter, status
-from pydantic import BaseModel
+from fastapi import APIRouter
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
 
+from app.core.db import get_engine
 
+logger = logging.getLogger(__name__)
 router = APIRouter(tags=["health"])
 
 
-class HealthResponse(BaseModel):
-    status: Literal["ok"] = "ok"
+def check_database() -> str:
+    try:
+        with get_engine().connect() as conn:
+            conn.execute(text("SELECT 1"))
+        return "ok"
+    except Exception:
+        logger.exception("health check: database unreachable")
+        return "error"
 
 
-@router.get(
-    "/health",
-    response_model=HealthResponse,
-    status_code=status.HTTP_200_OK,
-    summary="Application liveness check",
-    description="Checks whether the API server is running.",
-)
-async def health() -> HealthResponse:
-    return HealthResponse()
+@router.get("/health")
+def health() -> JSONResponse:
+    database = check_database()
+    healthy = database == "ok"
+    return JSONResponse(
+        {"status": "ok" if healthy else "degraded", "database": database},
+        status_code=200 if healthy else 503,
+    )

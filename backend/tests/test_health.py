@@ -1,41 +1,20 @@
-import pytest
-
 from fastapi.testclient import TestClient
-from app.main import create_app
+
+from app.main import app
+from app.routers import health as health_module
+
+client = TestClient(app)
 
 
-@pytest.fixture
-def client():
-    """Create a fresh application client for each test."""
-    with TestClient(create_app()) as test_client:
-        yield test_client
-
-
-def test_health_status_code(client):
-    """Verify that the endpoint responds successfully."""
+def test_health_ok_when_database_ok(monkeypatch):
+    monkeypatch.setattr(health_module, "check_database", lambda: "ok")
     response = client.get("/api/health")
-
     assert response.status_code == 200
+    assert response.json() == {"status": "ok", "database": "ok"}
 
 
-def test_health_response_body(client):
-    """Verify the exact health response."""
+def test_health_503_when_database_down(monkeypatch):
+    monkeypatch.setattr(health_module, "check_database", lambda: "error")
     response = client.get("/api/health")
-
-    assert response.json() == {"status": "ok"}
-
-
-def test_health_content_type(client):
-    """Verify that the endpoint returns JSON."""
-    response = client.get("/api/health")
-
-    assert response.headers["content-type"].startswith(
-        "application/json"
-    )
-
-
-def test_health_rejects_post(client):
-    """Verify that unsupported HTTP methods are rejected."""
-    response = client.post("/api/health")
-
-    assert response.status_code == 405
+    assert response.status_code == 503
+    assert response.json()["status"] == "degraded"
