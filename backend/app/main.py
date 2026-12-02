@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 
 # Import routers after loading environment variables
-from app.routers import health  # noqa: E402
+from app.routers import health, spike
 
 
 
@@ -58,6 +58,10 @@ def create_app() -> FastAPI:
     # Register application routers
     application.include_router(
         health.router,
+        prefix=API_PREFIX,
+    )
+    application.include_router(
+        spike.router,
         prefix=API_PREFIX,
     )
 
