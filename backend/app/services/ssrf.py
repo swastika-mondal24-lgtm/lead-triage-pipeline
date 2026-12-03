@@ -52,7 +52,7 @@ def check_url(url: str) -> str:
         raise UnsafeURL("URL has no host")
     try:
         addresses = resolve_host(host)
-    except (socket.gaierror, UnicodeError):
+    except (OSError, UnicodeError):
         raise UnsafeURL("host does not resolve") from None
     if not addresses:
         raise UnsafeURL("host does not resolve")
