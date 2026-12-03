@@ -44,3 +44,26 @@ def test_routing_rules(name, kwargs, expected):
 def test_threshold_is_inclusive():
     status, _ = route(actionable=True, llm_failed=False, extracted=lead(confidence=0.75), enrichment=enrich())
     assert status == "AUTO_QUALIFIED"
+
+
+def test_gmail_naming_a_real_company_is_not_auto_qualified():
+    status, reason = route(actionable=True, llm_failed=False,
+                           extracted=lead(email="ceo.stripe@gmail.com", domain="stripe.com"),
+                           enrichment=enrich(free=True, mx=True, live=True))
+    assert status == "NEEDS_REVIEW"
+    assert "free email" in reason
+
+
+def test_someone_elses_live_website_is_not_proof():
+    status, _ = route(actionable=True, llm_failed=False,
+                      extracted=lead(email="sales@dead-domain-xyz.io", domain="stripe.com"),
+                      enrichment=enrich(mx=False, live=True))
+    assert status == "NEEDS_REVIEW"
+
+
+def test_own_live_website_still_counts_when_mx_is_missing():
+    status, reason = route(actionable=True, llm_failed=False,
+                           extracted=lead(email="neha@freightpulse.com", domain=None),
+                           enrichment=enrich(mx=False, live=True))
+    assert status == "AUTO_QUALIFIED"
+    assert "own live website" in reason
