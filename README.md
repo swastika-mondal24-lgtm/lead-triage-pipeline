@@ -1,4 +1,5 @@
 # Lead Triage Pipeline
+![CI](https://github.com/swastika-mondal24-lgtm/lead-triage-pipeline/actions/workflows/ci.yml/badge.svg)
 
 Ingests messy B2B leads (web form, CSV upload, webhook), extracts fields with an LLM,
 verifies them with live DNS and HTTP checks, routes them with deterministic rules,
@@ -7,6 +8,15 @@ and sends qualified leads to a configurable outbound webhook. No login anywhere.
 **Live app:** https://lead-triage-pipeline.vercel.app  
 **API docs:** https://lead-triage-pipeline.vercel.app/api/docs  
 **Design decisions:** [DECISIONS.md](DECISIONS.md)
+## Two-minute tour
+
+1. Open the live app. No login.
+2. **Intake**: click a preset ("Qualified lead", "Needs review (Gmail)", "Spam") and submit.
+3. Click **Open trace**: the routing checklist shows which gate passed or failed, then the extracted
+   fields, the live DNS/website results and every pipeline step with timestamps.
+4. **Intake, Bulk CSV upload**: "Download a sample CSV" (10 rows, including a duplicate, an empty row
+   and a broken row), then upload it and watch each row finish.
+5. **Leads, Needs Review**: edit a field, then **Approve and send**. **Settings** holds the webhook URL.
 
 ## Try the webhook
 
@@ -44,6 +54,30 @@ flowchart LR
 
 The LLM only fills fields. Every decision (dedupe, verification, status, webhook) is plain, tested code.
 
+## Routing rules (code, not the LLM)
+
+| Status | When |
+| --- | --- |
+| REJECTED | fewer than 10 letters; intent SPAM; or intent UNKNOWN with no email or domain |
+| AUTO_QUALIFIED | intent SALES or PARTNERSHIP, confidence ≥ 0.75, an email in the text, and the sender verified: a non-free email domain with MX/A records, or a live website **on the email's own domain** |
+| NEEDS_REVIEW | everything else: AI step failed, SUPPORT/UNKNOWN intent, low confidence, no email, free email provider, unverified domain |
+
+A free email address never auto-qualifies, even when the text names a real company with a live website:
+the website proves the company exists, not that the sender works there. Source: `backend/app/services/routing.py`.
+
+## Edge cases handled
+
+| Input | Behaviour |
+| --- | --- |
+| `raw_text` missing, empty, not a string, or invalid JSON | 400 with `{"error": {"code", "message", "field"}}` |
+| Same text again (any channel, any capitals/spacing) | 200, original lead returned with `"duplicate": true` |
+| AI timeout, 429, invalid JSON, both providers down | retried, then fallback provider, then saved as NEEDS_REVIEW with a Reprocess button; never lost |
+| Domain does not exist or website times out (5 s) | recorded in `enrichment_errors`, pipeline continues |
+| URL pointing at a private address (SSRF) | blocked for the website check and the webhook |
+| Malformed CSV rows | isolated with a reason, downloadable as an errors CSV; good rows still processed |
+| Prompt injection in the lead text | text is treated as data; status is decided by code; values not in the text are nulled |
+| Cells starting with `= + - @` in the export | prefixed with `'` so spreadsheets do not run them |
+
 ## API
 
 | Method | Path | Purpose |
@@ -61,6 +95,7 @@ The LLM only fills fields. Every decision (dedupe, verification, status, webhook
 | GET | `/api/batches/{id}` and `/errors.csv` | Batch progress and the invalid-rows report |
 | GET/PUT | `/api/settings` | Outbound webhook URL |
 | GET | `/api/health` | API and database status |
+| GET | `/api/leads/stats` | Lead counts per status, plus failed webhook deliveries |
 
 ## Stack
 
@@ -82,9 +117,19 @@ cd frontend && npm install && npm run dev
 ## Tests
 
 ```bash
-cd backend && pytest -q                  # unit tests, no database needed
-TEST_DATABASE_URL=... pytest -q          # plus integration tests against a throwaway Postgres
-bash examples/smoke.sh https://lead-triage-pipeline.vercel.app   # live checks against the deployed app
+cd backend && pytest -q                  # 117 unit tests, no database needed
+TEST_DATABASE_URL=... pytest -q          # plus 12 integration tests against a throwaway Postgres (129 total)
+bash examples/smoke.sh https://YOUR-APP.vercel.app   # 20 live checks against the deployed app
 ```
 
 CI runs both test sets (with a Postgres service) and the frontend build on every push.
+The integration tests prove the concurrency claims: ten identical requests make one lead, a double-click
+approve sends one webhook, overlapping batch calls never process a row twice, and the rate counter never
+goes over its limit.
+
+## Known limitations
+
+- CSV batches advance while the page (or any script calling `/process`) is open; there is no server-side worker on the free tier. Progress is stored, so reopening resumes.
+- The webhook URL is global and anyone can change it, because there is no login by design.
+- Deduplication is exact (normalised text). The same person writing different words is a new lead.
+- The confidence score is the model's own estimate, not calibrated; the verification gates exist for that reason.
