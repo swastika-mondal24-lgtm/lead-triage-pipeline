@@ -185,3 +185,12 @@ def set_setting(key: str, value: str | None) -> None:
                 INSERT INTO settings (key, value) VALUES (:key, :value)
                 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()
             """), {"key": key, "value": value})
+
+def status_counts() -> dict:
+    """Lead counts per status, plus failed webhook deliveries, for the dashboard tabs."""
+    with get_engine().begin() as conn:
+        rows = conn.execute(text("SELECT status, count(*) AS n FROM leads GROUP BY status")).all()
+        failed = conn.execute(text("SELECT count(*) FROM leads WHERE webhook_status = 'FAILED'")).scalar_one()
+    counts = {s: 0 for s in ("PROCESSING", "AUTO_QUALIFIED", "NEEDS_REVIEW", "APPROVED", "REJECTED")}
+    counts.update({row.status: row.n for row in rows})
+    return {"ALL": sum(counts.values()), **counts, "webhook_failed": failed}

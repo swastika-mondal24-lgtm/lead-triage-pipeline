@@ -68,7 +68,13 @@ def list_leads(status: str = "ALL", limit: int = Query(50, ge=1, le=200), offset
     return {"items": [_summary(r) for r in rows], "total": total}
 
 
-# Must be declared before /leads/{lead_id}, or "export.csv" would be read as an id.
+
+# These two must be declared before /leads/{lead_id}, or "stats" and "export.csv" would be read as ids.
+@router.get("/leads/stats")
+def lead_stats() -> dict:
+    return leads_repo.status_counts()
+
+
 @router.get("/leads/export.csv")
 def export_csv(status: str = "ALL") -> Response:
     rows = []

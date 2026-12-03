@@ -187,3 +187,15 @@ def test_export_respects_filter_and_blocks_formulas(client, monkeypatch):
     assert "'=cmd()" in text and text.count("\n") == 2
     assert client.get("/api/leads/export.csv?status=REJECTED").text.count("\n") == 1
     assert client.get("/api/leads?status=bogus").status_code == 400
+
+def test_stats_count_each_status_and_route_event_has_checklist(client, monkeypatch):
+    from app.services import pipeline
+    client.post("/api/ingest", json={"raw_text": "Neha from FreightPulse wants a call"})
+    monkeypatch.setattr(pipeline, "extract", lambda raw: ({**GOOD_FIELDS, "intent": "SUPPORT"}, False, []))
+    lead_id = client.post("/api/ingest", json={"raw_text": "Billing bug on our account please help"}).json()["lead_id"]
+    stats = client.get("/api/leads/stats").json()
+    assert stats["ALL"] == 2 and stats["AUTO_QUALIFIED"] == 1 and stats["NEEDS_REVIEW"] == 1
+    assert stats["webhook_failed"] == 0
+    route_event = [e for e in client.get(f"/api/leads/{lead_id}").json()["trace"] if e["stage"] == "route"][0]
+    intent_check = route_event["checks"][0]
+    assert intent_check["passed"] is False and intent_check["detail"] == "SUPPORT"
