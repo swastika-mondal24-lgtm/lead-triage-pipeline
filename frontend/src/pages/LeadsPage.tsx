@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getJson } from "../api/client";
 import { useLeads } from "../hooks/useLeads";
+import type { LeadStats } from "../types";
 import { StatusBadge } from "../components/StatusBadge";
 import { Empty, ErrorBox, Loading } from "../components/Notice";
 
@@ -11,6 +13,12 @@ const FILTERS = [
 export function LeadsPage({ onOpenLead, refreshKey }: { onOpenLead: (id: string) => void; refreshKey: number }) {
   const [filter, setFilter] = useState<string>("ALL");
   const { items, total, loading, error, reload } = useLeads(filter, refreshKey);
+  const [stats, setStats] = useState<LeadStats | null>(null);
+
+  // Counts for every tab. Re-fetched whenever the list reloads, so they never disagree for long.
+  useEffect(() => {
+    getJson<LeadStats>("/leads/stats").then(setStats).catch(() => setStats(null));
+  }, [items]);
 
   return (
     <section className="rounded border bg-white p-4">
@@ -18,7 +26,7 @@ export function LeadsPage({ onOpenLead, refreshKey }: { onOpenLead: (id: string)
         {FILTERS.map(([value, label]) => (
           <button key={value} onClick={() => setFilter(value)}
             className={`rounded px-3 py-1 text-sm ${filter === value ? "bg-gray-900 text-white" : "border"}`}>
-            {label}
+            {label}{stats ? ` (${stats[value]})` : ""}
           </button>
         ))}
         <div className="ml-auto flex gap-3 text-sm">
@@ -26,6 +34,11 @@ export function LeadsPage({ onOpenLead, refreshKey }: { onOpenLead: (id: string)
           <a href={`/api/leads/export.csv?status=${filter}`} className="underline">Export CSV ({total})</a>
         </div>
       </div>
+      {stats && stats.webhook_failed > 0 && (
+        <p className="mb-3 rounded border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
+          {stats.webhook_failed} webhook delivery(s) failed. Open the lead and press Retry webhook.
+        </p>
+      )}
       {error && <ErrorBox message={error} onRetry={() => void reload()} />}
       {loading && items.length === 0 && <Loading />}
       {!loading && !error && items.length === 0 && <Empty text="No leads here yet. Submit one on the Intake tab." />}

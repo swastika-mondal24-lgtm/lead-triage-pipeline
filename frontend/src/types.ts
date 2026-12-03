@@ -85,3 +85,7 @@ export type BatchRow = {
 };
 
 export type Batch = { id: string; filename: string; total_rows: number; rows: BatchRow[]; counts: BatchCounts };
+
+export type RouteCheck = { check: string; passed: boolean; detail: string };
+
+export type LeadStats = Record<LeadStatus | "ALL", number> & { webhook_failed: number };

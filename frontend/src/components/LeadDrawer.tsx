@@ -3,6 +3,7 @@ import { getJson, patchJson, postJson } from "../api/client";
 import type { Extracted, Lead } from "../types";
 import { StatusBadge } from "./StatusBadge";
 import { ErrorBox, Loading } from "./Notice";
+import { RoutingChecklist } from "./RoutingChecklist";
 
 const EDITABLE: (keyof Extracted)[] = ["contact_name", "email", "company_name", "company_domain", "budget", "summary"];
 const INTENTS = ["SALES", "PARTNERSHIP", "SUPPORT", "SPAM", "UNKNOWN"];
@@ -70,6 +71,7 @@ export function LeadDrawer({ leadId, onClose, onChanged }: { leadId: string; onC
           <>
             <Section title="Routing decision">
               <p className="text-sm">{lead.routing_reason ?? "Still processing."}</p>
+                <RoutingChecklist trace={lead.trace} />
               <p className="text-xs text-gray-500">
                 {lead.source} · received {new Date(lead.created_at).toLocaleString()} · seen {lead.duplicate_count + 1} time(s)
               </p>
