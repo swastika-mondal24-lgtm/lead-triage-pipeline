@@ -40,6 +40,12 @@ from app.core.errors import register_error_handlers
 
 API_PREFIX = "/api"
 APP_VERSION = "0.1.0"
+SECURITY_HEADERS = {
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+}
 
 
 # Application factory
@@ -76,6 +82,8 @@ def create_app() -> FastAPI:
             request_id_var.reset(token)
 
         response.headers["X-Request-ID"] = request_id
+        for name, value in SECURITY_HEADERS.items():
+            response.headers.setdefault(name, value)
 
         access_log.info(json.dumps({
             "request_id": request_id,

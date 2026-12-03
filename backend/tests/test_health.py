@@ -18,3 +18,12 @@ def test_health_503_when_database_down(monkeypatch):
     response = client.get("/api/health")
     assert response.status_code == 503
     assert response.json()["status"] == "degraded"
+
+
+
+def test_api_responses_carry_security_headers(monkeypatch):
+    monkeypatch.setattr(health_module, "check_database", lambda: "ok")
+    response = client.get("/api/health")
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert response.headers["X-Frame-Options"] == "DENY"
