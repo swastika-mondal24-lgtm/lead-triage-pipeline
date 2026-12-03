@@ -51,3 +51,35 @@ def route(*, actionable: bool, llm_failed: bool, extracted: dict, enrichment: di
     if proof is None:
         return "NEEDS_REVIEW", "Rule 4: sender not verified (no MX record and no live website on the email's domain)."
     return "AUTO_QUALIFIED", f"Rule 3: {intent} with confidence {confidence:.2f}, verified by {proof}."
+
+def explain(*, actionable: bool, llm_failed: bool, extracted: dict, enrichment: dict) -> list[dict]:
+    """The same decision as a checklist of the auto-qualify gates: [{"check", "passed", "detail"}].
+
+    Saved in the "route" trace event and shown in the lead drawer. All passed <=> AUTO_QUALIFIED
+    (a test checks this for every routing case). It reuses _sender_proof, so it cannot drift from route().
+    """
+    if not actionable:
+        return [{"check": "Text contains a real request", "passed": False, "detail": "fewer than 10 letters"}]
+    if llm_failed:
+        return [{"check": "AI extraction succeeded", "passed": False, "detail": "every provider failed, see trace"}]
+
+    intent = extracted.get("intent") or "UNKNOWN"
+    confidence = extracted.get("confidence_score") or 0.0
+    email = extracted.get("email")
+    proof = _sender_proof(extracted, enrichment)
+    if enrichment.get("is_free_email"):
+        proof_detail = "free email provider"
+    elif proof:
+        proof_detail = proof
+    elif email:
+        proof_detail = "no MX record and no live website on the email's domain"
+    else:
+        proof_detail = "no email to verify"
+    return [
+        {"check": "Intent is SALES or PARTNERSHIP", "passed": intent in QUALIFYING_INTENTS, "detail": intent},
+        {"check": f"Confidence at least {CONFIDENCE_THRESHOLD}", "passed": confidence >= CONFIDENCE_THRESHOLD,
+         "detail": f"{confidence:.2f}"},
+        {"check": "Contact email present", "passed": bool(email), "detail": email or "missing"},
+        {"check": "Sender verified (business email or own website)", "passed": proof is not None,
+         "detail": proof_detail},
+    ]

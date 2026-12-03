@@ -6,7 +6,7 @@ from app.services import leads_repo, webhook
 from app.services.enrichment import empty_enrichment, enrich
 from app.services.extractor import empty_extraction, extract
 from app.services.intake import content_hash, is_actionable
-from app.services.routing import route
+from app.services.routing import explain, route
 
 logger = logging.getLogger(__name__)
 
@@ -34,9 +34,10 @@ def run_stages(lead_id: str, raw_text: str) -> tuple[str, dict, dict, str]:
         extracted, llm_failed = empty_extraction(), False
         enrichment = empty_enrichment("skipped: no actionable text")
         events.append(trace_event("prefilter", actionable=False))
-
-    status, reason = route(actionable=actionable, llm_failed=llm_failed, extracted=extracted, enrichment=enrichment)
-    events.append(trace_event("route", status=status, reason=reason))
+        
+    facts = dict(actionable=actionable, llm_failed=llm_failed, extracted=extracted, enrichment=enrichment)
+    status, reason = route(**facts)
+    events.append(trace_event("route", status=status, reason=reason, checks=explain(**facts)))
     leads_repo.save_result(lead_id, status=status, extracted=extracted, enrichment=enrichment,
                            routing_reason=reason, llm_failed=llm_failed, events=events)
 
